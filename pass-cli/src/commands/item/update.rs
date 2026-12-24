@@ -21,7 +21,10 @@ use super::common::{ItemQuery, ShareQuery};
 use crate::commands::item::agent_monitor::{ensure_reason_if_agent, send_reason_if_agent};
 use crate::helpers::CliPassClient as PassClient;
 use anyhow::{Context, Result, anyhow};
-use pass::domain::{EventAction, ExtraFieldKind, UpdateFieldResult, update_field_with_kind};
+use pass::domain::{
+    AutofillUrlMode, EventAction, ExtraFieldKind, ItemContent, UpdateFieldResult,
+    update_field_with_kind,
+};
 
 fn parse_fields(fields: Vec<String>) -> Result<Vec<(String, String)>> {
     fields
@@ -46,12 +49,13 @@ pub async fn run(
     item_query: ItemQuery,
     fields: Vec<String>,
     field_type: ExtraFieldKind,
+    autofill_exact: bool,
 ) -> Result<()> {
     let parsed_fields = parse_fields(fields)?;
 
-    if parsed_fields.is_empty() {
+    if parsed_fields.is_empty() && !autofill_exact {
         return Err(anyhow!(
-            "No fields to update. Use --field to specify at least one field to update"
+            "No fields to update. Use --field or --autofill-exact to specify an update"
         ));
     }
 
@@ -66,6 +70,24 @@ pub async fn run(
         .context("Error retrieving item")?;
 
     let mut updated_content = item_details.item.content;
+
+    // Convert native Login autofill URL modes from Default to Exact.
+    if autofill_exact {
+        match &mut updated_content.content {
+            ItemContent::Login(login) => {
+                for autofill_url in &mut login.autofill_urls {
+                    if autofill_url.mode == AutofillUrlMode::Default {
+                        autofill_url.mode = AutofillUrlMode::Exact;
+                    }
+                }
+            }
+            _ => {
+                return Err(anyhow!(
+                    "--autofill-exact can only be used with Login items"
+                ));
+            }
+        }
+    }
 
     // Track the results
     let mut fields_updated = 0;
@@ -94,10 +116,17 @@ pub async fn run(
         .context("Error updating item")?;
     send_reason_if_agent(&client, EventAction::ItemUpdate, &share_id, Some(&item_id)).await?;
 
-    eprintln!(
-        "Item updated successfully: {} field(s) updated, {} custom field(s) created",
-        fields_updated, fields_created
-    );
+    if autofill_exact {
+        eprintln!(
+            "Item updated successfully: {} field(s) updated, {} custom field(s) created; Default autofill URL modes converted to Exact",
+            fields_updated, fields_created
+        );
+    } else {
+        eprintln!(
+            "Item updated successfully: {} field(s) updated, {} custom field(s) created",
+            fields_updated, fields_created
+        );
+    }
 
     Ok(())
 }
