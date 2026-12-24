@@ -5,9 +5,7 @@ default-members = [
     "pass-db",
     "pass-fs",
     "pass",
-    "pass-derive",
-    # maturin runs its `uniffi-bindgen` bin (in the default members) to generate the Python bindings
-    "pass-uniffi-bindgen"
+    "pass-derive"
 ]
 resolver = "2"
 

@@ -229,6 +229,11 @@ pub enum ItemCommands {
             help = "Type of the custom fields created by --field when no field with that name exists (default: text). Existing fields keep their type"
         )]
         field_type: Option<String>,
+        #[arg(
+            long,
+            help = "Convert Login autofill URLs with Default mode to Exact"
+        )]
+        autofill_exact: bool,
     },
 }
 
@@ -453,6 +458,7 @@ pub async fn run(subcommand: ItemCommands, client: PassClient) -> Result<()> {
             item_title,
             fields,
             field_type,
+            autofill_exact,
         } => {
             // Apply default vault if both are None
             let share_query = match (&share_id, &vault_name) {
@@ -474,7 +480,15 @@ pub async fn run(subcommand: ItemCommands, client: PassClient) -> Result<()> {
                 .map(|t| t.parse::<pass::domain::ExtraFieldKind>())
                 .transpose()?
                 .unwrap_or_default();
-            update::run(client, share_query, item_query, fields, field_type).await
+            update::run(
+                client,
+                share_query,
+                item_query,
+                fields,
+                field_type,
+                autofill_exact,
+            )
+            .await
         }
     }
 }
